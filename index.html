@@ -1,22 +1,550 @@
-<!-- ... existing code ... -->
-    function setSyncStatus(status) {
-      const el = document.getElementById('syncIndicator');
-      if (status === 'connected') {
-        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> Synced`;
-      } else if (status === 'offline') {
-        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> Saved on Device`;
-      } else {
-        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> Connecting`;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Atelier — Virtual Wardrobe</title>
+  <meta name="theme-color" content="#F7F5F0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Atelier" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F7F5F0',
+            linen: '#EFECE6',
+            ink: '#1F1D1A',
+            muted: '#6E6A63',
+            sage: {
+              50: '#F2F5F2',
+              100: '#E2E9E1',
+              600: '#4F6D52',
+              700: '#3D5640',
+            },
+            terracotta: {
+              50: '#FDF4F1',
+              100: '#F9E3DC',
+              600: '#B95D42',
+            }
+          }
+        }
       }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F7F5F0;
+      color: #1F1D1A;
+      -webkit-tap-highlight-color: transparent;
     }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop {
+      background-color: rgba(31, 29, 26, 0.45);
+      backdrop-filter: blur(4px);
+    }
+    .bubble-btn {
+      transition: all 0.15s ease;
+    }
+    .bubble-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
 
-    // Local Storage Persistence (for mobile / standalone use)
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-cream/90 backdrop-blur-md border-b border-stone-200/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-full bg-ink text-cream flex items-center justify-center font-serif text-lg font-semibold shrink-0">A</div>
+        <div class="min-w-0">
+          <h1 class="font-serif text-xl sm:text-2xl font-semibold tracking-tight leading-none">Atelier</h1>
+          <div id="syncIndicator" class="flex items-center gap-1.5 text-[11px] font-medium text-muted mt-0.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> Saved on Device
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="openBatchBtn" class="px-3 py-2 rounded-full bg-linen hover:bg-stone-200 text-ink text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+          <span>📸</span>
+          <span class="hidden sm:inline">Batch Snap</span>
+          <span class="sm:hidden">Batch</span>
+        </button>
+        <button id="openAddModalBtn" class="px-3.5 py-2 rounded-full bg-ink hover:bg-stone-800 text-cream text-xs sm:text-sm font-medium transition flex items-center gap-1.5 shadow-sm">
+          <span>+</span>
+          <span>Add Item</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-6xl mx-auto px-4 sm:px-6 flex gap-6 overflow-x-auto hide-scrollbar border-t border-stone-200/50">
+      <button data-tab="wardrobe" class="nav-tab py-2.5 text-sm font-medium border-b-2 border-ink text-ink whitespace-nowrap transition">
+        Wardrobe <span id="tabCountWardrobe" class="ml-1 text-xs text-muted">0</span>
+      </button>
+      <button data-tab="mixer" class="nav-tab py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        Outfit Mixer
+      </button>
+      <button data-tab="saved" class="nav-tab py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        Saved Looks <span id="tabCountSaved" class="ml-1 text-xs text-muted">0</span>
+      </button>
+      <button data-tab="bins" class="nav-tab py-2.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink whitespace-nowrap transition">
+        Storage Bins
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- TAB 1: WARDROBE CATALOG -->
+    <section id="tab-wardrobe" class="space-y-5">
+      <!-- Sample Banner -->
+      <div id="sampleBanner" class="hidden bg-linen border border-stone-200 rounded-2xl p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-sm text-ink/90">
+          <span class="font-semibold">Starter preview items loaded.</span> Add your own clothes and clear samples anytime.
+        </div>
+        <button id="clearSamplesBtn" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-stone-300 hover:bg-stone-50 transition">
+          Clear Samples
+        </button>
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 p-3.5 sm:p-4 shadow-sm space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <input id="searchInput" type="text" placeholder="Search shirts, pants, color, or bin..." class="w-full pl-9 pr-4 py-2 rounded-xl bg-cream border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20" />
+            <svg class="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3m0 0A7 7 0 1 0 6.8 6.8a7 7 0 0 0 9.9 9.9Z"/></svg>
+          </div>
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-cream border border-stone-200 text-sm font-medium cursor-pointer select-none shrink-0">
+            <input id="cleanOnlyToggle" type="checkbox" class="accent-sage-600 w-4 h-4 rounded" />
+            <span>Clean only</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <select id="filterCategory" class="px-3 py-2 rounded-xl bg-cream border border-stone-200 text-xs sm:text-sm focus:outline-none">
+            <option value="">All Categories</option>
+          </select>
+          <select id="filterColor" class="px-3 py-2 rounded-xl bg-cream border border-stone-200 text-xs sm:text-sm focus:outline-none">
+            <option value="">All Colors</option>
+          </select>
+          <select id="filterStyle" class="px-3 py-2 rounded-xl bg-cream border border-stone-200 text-xs sm:text-sm focus:outline-none">
+            <option value="">All Styles</option>
+          </select>
+          <select id="filterBin" class="px-3 py-2 rounded-xl bg-cream border border-stone-200 text-xs sm:text-sm focus:outline-none">
+            <option value="">All Storage Bins</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-muted pt-0.5">
+          <span id="filterSummary">Showing 0 items</span>
+          <button id="resetFiltersBtn" class="hidden text-ink underline font-medium">Reset filters</button>
+        </div>
+      </div>
+
+      <!-- Items Grid -->
+      <div id="wardrobeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4"></div>
+
+      <!-- Empty State -->
+      <div id="wardrobeEmpty" class="hidden text-center py-16 bg-white rounded-3xl border border-dashed border-stone-300 px-4">
+        <div class="text-4xl mb-3">🧥</div>
+        <h3 class="font-serif text-xl font-semibold">No matching items</h3>
+        <p class="text-sm text-muted mt-1 max-w-sm mx-auto">Try clearing your filters or snap a photo of your first shirt or pair of pants.</p>
+        <button id="emptyAddBtn" class="mt-4 px-5 py-2.5 rounded-full bg-ink text-cream text-sm font-medium hover:bg-stone-800 transition">
+          + Add Clothing Item
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: OUTFIT MIXER -->
+    <section id="tab-mixer" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-serif text-2xl font-semibold">Outfit Mixer</h2>
+          <p class="text-sm text-muted">Flip through clean items or shuffle a new combination.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="shuffleOutfitBtn" class="px-4 py-2 rounded-full bg-linen hover:bg-stone-200 text-sm font-medium transition">
+            🔀 Shuffle
+          </button>
+          <button id="saveOutfitBtn" class="px-4 py-2 rounded-full bg-ink hover:bg-stone-800 text-cream text-sm font-medium transition">
+            ♡ Save Look
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Top Slot -->
+        <div class="bg-white rounded-3xl border border-stone-200 p-4 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted">Top</span>
+            <div class="flex items-center gap-1">
+              <button data-slot="top" data-dir="-1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">‹</button>
+              <button data-slot="top" data-dir="1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">›</button>
+            </div>
+          </div>
+          <div id="mixerTopCard" class="flex-1"></div>
+        </div>
+
+        <!-- Bottom Slot -->
+        <div class="bg-white rounded-3xl border border-stone-200 p-4 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted">Bottom</span>
+            <div class="flex items-center gap-1">
+              <button data-slot="bottom" data-dir="-1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">‹</button>
+              <button data-slot="bottom" data-dir="1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">›</button>
+            </div>
+          </div>
+          <div id="mixerBottomCard" class="flex-1"></div>
+        </div>
+
+        <!-- Outerwear Slot -->
+        <div class="bg-white rounded-3xl border border-stone-200 p-4 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted">Outerwear (Optional)</span>
+            <div class="flex items-center gap-1">
+              <button data-slot="outer" data-dir="-1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">‹</button>
+              <button data-slot="outer" data-dir="1" class="mixer-step w-8 h-8 rounded-full bg-cream hover:bg-stone-200 flex items-center justify-center text-sm">›</button>
+            </div>
+          </div>
+          <div id="mixerOuterCard" class="flex-1"></div>
+        </div>
+      </div>
+
+      <!-- Where to grab these -->
+      <div class="bg-linen rounded-2xl border border-stone-200 p-4 sm:p-5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted mb-2.5">📍 Where to Grab These</h3>
+        <div id="mixerLocations" class="flex flex-wrap gap-2 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SAVED OUTFITS -->
+    <section id="tab-saved" class="hidden space-y-5">
+      <div>
+        <h2 class="font-serif text-2xl font-semibold">Saved Looks</h2>
+        <p class="text-sm text-muted">Your bookmarked combinations with live laundry status.</p>
+      </div>
+      <div id="savedOutfitsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      <div id="savedEmpty" class="hidden text-center py-14 bg-white rounded-3xl border border-dashed border-stone-300 px-4">
+        <div class="text-3xl mb-2">✨</div>
+        <h3 class="font-serif text-lg font-semibold">No saved looks yet</h3>
+        <p class="text-sm text-muted mt-1">Head to the Outfit Mixer and tap <strong>Save Look</strong> to bookmark your favorites.</p>
+      </div>
+    </section>
+
+    <!-- TAB 4: STORAGE BINS & BACKUP -->
+    <section id="tab-bins" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-serif text-2xl font-semibold">Storage Bins</h2>
+          <p class="text-sm text-muted">Tap any bin to jump straight to its items.</p>
+        </div>
+      </div>
+
+      <form id="addBinForm" class="flex gap-2 max-w-md">
+        <input id="newBinInput" type="text" placeholder="Add new bin (e.g., Under-bed Box 2)" class="flex-1 px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20" />
+        <button type="submit" class="px-4 py-2.5 rounded-xl bg-ink text-cream text-sm font-medium hover:bg-stone-800 transition shrink-0">
+          Add Bin
+        </button>
+      </form>
+
+      <div id="binsGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
+
+      <!-- Backup & Restore -->
+      <div class="bg-white rounded-3xl border border-stone-200 p-5 space-y-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold">Device Backup & Restore</h3>
+          <p class="text-sm text-muted">Your wardrobe stays saved automatically on this device. Export a JSON backup anytime so you never lose it.</p>
+        </div>
+        <div class="flex flex-wrap gap-2.5 pt-1">
+          <button id="exportJsonBtn" class="px-4 py-2 rounded-full bg-ink text-cream text-sm font-medium hover:bg-stone-800 transition">
+            ↓ Export JSON Backup
+          </button>
+          <label class="px-4 py-2 rounded-full bg-linen hover:bg-stone-200 text-ink text-sm font-medium cursor-pointer transition">
+            ↑ Import JSON Backup
+            <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ADD / EDIT ITEM MODAL -->
+  <div id="itemModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-cream w-full sm:max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-white">
+        <h3 id="itemModalTitle" class="font-serif text-xl font-semibold">Add Item</h3>
+        <button id="closeItemModalBtn" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-muted text-lg">×</button>
+      </div>
+
+      <form id="itemForm" class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="editItemId" />
+        <input type="hidden" id="itemPhotoData" />
+
+        <!-- Photo Capture / Preview -->
+        <div class="space-y-3">
+          <div id="photoPreviewWrap" class="hidden relative rounded-2xl overflow-hidden bg-stone-100 border border-stone-200 aspect-[4/3] flex items-center justify-center">
+            <img id="photoPreviewImg" src="" alt="Preview" class="w-full h-full object-contain" />
+            <button type="button" id="removePhotoBtn" class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-ink/80 text-white text-xs font-medium">Remove</button>
+            <div id="autoColorBadge" class="hidden absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/95 border border-stone-200 text-[11px] font-medium flex items-center gap-1.5 shadow-sm">
+              <span id="autoColorDot" class="w-2.5 h-2.5 rounded-full border border-black/10"></span>
+              <span id="autoColorText">Auto-detected</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer py-3 px-3 rounded-2xl bg-ink text-cream text-sm font-medium flex items-center justify-center gap-2 hover:bg-stone-800 transition">
+              <span>📷</span>
+              <span>Take Photo</span>
+              <input id="cameraPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+            <label class="cursor-pointer py-3 px-3 rounded-2xl bg-white border border-stone-300 text-ink text-sm font-medium flex items-center justify-center gap-2 hover:bg-stone-50 transition">
+              <span>🖼️</span>
+              <span>Upload Photo</span>
+              <input id="uploadPhotoInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Immediate Post-Photo Bubble Options -->
+          <div id="quickBubblesWrap" class="hidden bg-white rounded-2xl border border-stone-200 p-3 space-y-2">
+            <p class="text-xs font-semibold text-muted">What is this item? Tap to sort instantly:</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-quick="Shirt" class="quick-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Shirt</button>
+              <button type="button" data-quick="TShirt" class="quick-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">TShirt</button>
+              <button type="button" data-quick="Buttoned Tshirt" class="quick-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Buttoned Tshirt</button>
+              <button type="button" data-quick="Pants" class="quick-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Pants</button>
+              <button type="button" data-quick="Sweater" class="quick-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Sweater</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Name -->
+        <div>
+          <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Item Name</label>
+          <input id="itemNameInput" type="text" required placeholder="e.g., Navy Buttoned Tshirt" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20" />
+        </div>
+
+        <!-- Category & Style -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Category</label>
+            <select id="itemCategoryInput" class="w-full px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Style</label>
+            <select id="itemStyleInput" class="w-full px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none"></select>
+          </div>
+        </div>
+
+        <!-- Color Swatches -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold text-muted uppercase tracking-wider">Color</label>
+            <span id="selectedColorLabel" class="text-xs font-medium text-ink">Navy</span>
+          </div>
+          <div id="colorSwatchesWrap" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Storage Bin & Laundry -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Storage Bin</label>
+            <select id="itemBinInput" class="w-full px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none"></select>
+          </div>
+          <div class="flex items-end">
+            <label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-sm cursor-pointer">
+              <span class="font-medium">In Laundry</span>
+              <input id="itemLaundryInput" type="checkbox" class="accent-terracotta-600 w-4 h-4" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div>
+          <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Notes (Optional)</label>
+          <input id="itemNotesInput" type="text" placeholder="e.g., Slim fit, wrinkles easily" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-2">
+          <button type="button" id="deleteItemBtn" class="hidden px-4 py-2.5 rounded-full bg-terracotta-50 text-terracotta-600 text-sm font-medium hover:bg-terracotta-100 transition">
+            Delete
+          </button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" id="cancelItemModalBtn" class="px-4 py-2.5 rounded-full bg-linen text-ink text-sm font-medium hover:bg-stone-200 transition">Cancel</button>
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-ink text-cream text-sm font-medium hover:bg-stone-800 transition">Save Item</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- BATCH SNAP MODAL -->
+  <div id="batchModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-cream w-full sm:max-w-md max-h-[92vh] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-white">
+        <div>
+          <h3 class="font-serif text-xl font-semibold">Batch Add to Bin</h3>
+          <p class="text-xs text-muted">Added this session: <span id="batchCount" class="font-semibold text-ink">0</span></p>
+        </div>
+        <button id="closeBatchModalBtn" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-muted text-lg">×</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div>
+          <label class="block text-xs font-semibold text-muted uppercase tracking-wider mb-1">Locked Storage Bin</label>
+          <select id="batchBinSelect" class="w-full px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-sm font-medium focus:outline-none"></select>
+        </div>
+
+        <label class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-xs sm:text-sm cursor-pointer">
+          <span class="font-medium">Auto-save right after bubble tap</span>
+          <input id="batchAutoSaveToggle" type="checkbox" checked class="accent-sage-600 w-4 h-4" />
+        </label>
+
+        <div id="batchPreviewWrap" class="hidden relative rounded-2xl overflow-hidden bg-stone-100 border border-stone-200 aspect-[4/3] flex items-center justify-center">
+          <img id="batchPreviewImg" src="" alt="Batch Preview" class="w-full h-full object-contain" />
+          <div id="batchColorBadge" class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/95 border border-stone-200 text-[11px] font-medium flex items-center gap-1.5 shadow-sm">
+            <span id="batchColorDot" class="w-2.5 h-2.5 rounded-full border border-black/10"></span>
+            <span id="batchColorText">Color</span>
+          </div>
+        </div>
+
+        <div id="batchBubblesWrap" class="hidden bg-white rounded-2xl border border-stone-200 p-3 space-y-2">
+          <p class="text-xs font-semibold text-muted">Tap type to sort & save:</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-batch-quick="Shirt" class="batch-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Shirt</button>
+            <button type="button" data-batch-quick="TShirt" class="batch-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">TShirt</button>
+            <button type="button" data-batch-quick="Buttoned Tshirt" class="batch-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Buttoned Tshirt</button>
+            <button type="button" data-batch-quick="Pants" class="batch-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Pants</button>
+            <button type="button" data-batch-quick="Sweater" class="batch-bubble bubble-btn px-3.5 py-2 rounded-full bg-linen hover:bg-ink hover:text-cream text-xs font-semibold border border-stone-200">Sweater</button>
+          </div>
+          <button type="button" id="batchManualSaveBtn" class="hidden mt-2 w-full py-2.5 rounded-full bg-ink text-cream text-sm font-medium">Save Item</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="cursor-pointer py-3.5 px-3 rounded-2xl bg-ink text-cream text-sm font-medium flex items-center justify-center gap-2 hover:bg-stone-800 transition">
+            <span>📷</span>
+            <span>Take Photo</span>
+            <input id="batchCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+          <label class="cursor-pointer py-3.5 px-3 rounded-2xl bg-white border border-stone-300 text-ink text-sm font-medium flex items-center justify-center gap-2 hover:bg-stone-50 transition">
+            <span>🖼️</span>
+            <span>Upload</span>
+            <input id="batchUploadInput" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirmTitle" class="font-serif text-lg font-semibold">Confirm</h3>
+      <p id="confirmMessage" class="text-sm text-muted"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" class="px-4 py-2 rounded-full bg-linen text-sm font-medium">Cancel</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-full bg-terracotta-600 text-white text-sm font-medium">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-full bg-ink text-cream text-xs sm:text-sm font-medium shadow-xl whitespace-nowrap"></div>
+
+  <script>
+    // Constants
+    const TOP_CATS = ['Shirt', 'TShirt', 'Buttoned Tshirt', 'Sweater'];
+    const BOTTOM_CATS = ['Pants'];
+    const OUTER_CATS = ['Jacket / Coat'];
+    const ALL_CATS = [...TOP_CATS, ...BOTTOM_CATS, ...OUTER_CATS];
+    const STYLES = ['Casual', 'Smart Casual', 'Work / Formal', 'Athletic', 'Lounge'];
+
+    const COLOR_SWATCHES = [
+      { name: 'Black', hex: '#1E1E1E' },
+      { name: 'White', hex: '#F4F4F2' },
+      { name: 'Gray', hex: '#8A8D91' },
+      { name: 'Navy', hex: '#23304C' },
+      { name: 'Blue', hex: '#4B74A6' },
+      { name: 'Olive', hex: '#5C6B50' },
+      { name: 'Green', hex: '#3B6E5C' },
+      { name: 'Beige', hex: '#D8C7B2' },
+      { name: 'Brown', hex: '#6E4E37' },
+      { name: 'Burgundy', hex: '#7A2F3A' },
+      { name: 'Terracotta', hex: '#B95D42' },
+      { name: 'Mustard', hex: '#C79B3B' },
+    ];
+
+    const DEFAULT_BINS = ['Top Shelf', 'Hanging Rack', 'Bottom Drawer', 'Under-bed Box'];
+
+    const SAMPLE_ITEMS = [
+      { id: 'sample-1', name: 'White Cotton Shirt', category: 'Shirt', color: 'White', style: 'Smart Casual', bin: 'Hanging Rack', inLaundry: false, photo: '', notes: 'Sample item', isSample: true },
+      { id: 'sample-2', name: 'Navy Buttoned Tshirt', category: 'Buttoned Tshirt', color: 'Navy', style: 'Casual', bin: 'Top Shelf', inLaundry: false, photo: '', notes: 'Sample item', isSample: true },
+      { id: 'sample-3', name: 'Beige Chino Pants', category: 'Pants', color: 'Beige', style: 'Smart Casual', bin: 'Bottom Drawer', inLaundry: false, photo: '', notes: 'Sample item', isSample: true },
+      { id: 'sample-4', name: 'Olive Crew Sweater', category: 'Sweater', color: 'Olive', style: 'Casual', bin: 'Top Shelf', inLaundry: true, photo: '', notes: 'Sample item', isSample: true },
+    ];
+
     const LOCAL_KEYS = {
       items: 'atelier_wardrobe_items_v1',
       outfits: 'atelier_wardrobe_outfits_v1',
       bins: 'atelier_wardrobe_bins_v1'
     };
 
+    // State
+    const state = {
+      tab: 'wardrobe',
+      items: [],
+      outfits: [],
+      bins: [...DEFAULT_BINS],
+      filters: { search: '', category: '', color: '', style: '', bin: '', cleanOnly: false },
+      mixer: { topIdx: 0, bottomIdx: 0, outerIdx: -1 },
+      selectedColor: 'Navy',
+      batch: { photo: '', color: 'Navy', category: '', count: 0 }
+    };
+
+    // Helpers
+    const colorHex = (name) => (COLOR_SWATCHES.find(c => c.name === name)?.hex || '#8A8D91');
+    const uid = () => 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    let confirmCallback = null;
+    function showConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+    document.getElementById('confirmCancelBtn').onclick = () => {
+      document.getElementById('confirmModal').classList.add('hidden');
+      confirmCallback = null;
+    };
+    document.getElementById('confirmOkBtn').onclick = () => {
+      document.getElementById('confirmModal').classList.add('hidden');
+      if (confirmCallback) confirmCallback();
+      confirmCallback = null;
+    };
+
+    // Local Storage Persistence
     function saveLocalData() {
       try {
         localStorage.setItem(LOCAL_KEYS.items, JSON.stringify(state.items));
@@ -24,7 +552,7 @@
         localStorage.setItem(LOCAL_KEYS.bins, JSON.stringify(state.bins));
       } catch (err) {
         console.error('Local storage save error:', err);
-        showToast('Device storage is full — try exporting a JSON backup');
+        showToast('Device storage full — export a JSON backup in Storage Bins');
       }
     }
 
@@ -33,148 +561,706 @@
         const savedItems = localStorage.getItem(LOCAL_KEYS.items);
         const savedOutfits = localStorage.getItem(LOCAL_KEYS.outfits);
         const savedBins = localStorage.getItem(LOCAL_KEYS.bins);
-
         state.items = savedItems ? JSON.parse(savedItems) : [...SAMPLE_ITEMS];
         state.outfits = savedOutfits ? JSON.parse(savedOutfits) : [];
         if (savedBins) {
-          const parsedBins = JSON.parse(savedBins);
-          if (Array.isArray(parsedBins) && parsedBins.length) state.bins = parsedBins;
+          const parsed = JSON.parse(savedBins);
+          if (Array.isArray(parsed) && parsed.length) state.bins = parsed;
         }
       } catch (err) {
-        console.error('Local storage load error:', err);
         state.items = [...SAMPLE_ITEMS];
       }
     }
 
-    // Firestore Helpers
-    const userCol = (name) => collection(db, 'artifacts', appId, 'users', user.uid, name);
-    const userDoc = (name, id) => doc(db, 'artifacts', appId, 'users', user.uid, name, id);
+    // Photo compression + center-region auto color detection
+    function processImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const maxDim = 640;
+            let w = img.width, h = img.height;
+            if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
 
-    async function persistItem(item) {
-      if (user && db) {
-        try {
-          await setDoc(userDoc('items', item.id), item);
-        } catch (err) {
-          console.error('Error saving item:', err);
-        }
-      } else {
-        saveLocalData();
-      }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            // Sample center 40% region
+            const sx = Math.floor(w * 0.3), sy = Math.floor(h * 0.3);
+            const sw = Math.max(1, Math.floor(w * 0.4)), sh = Math.max(1, Math.floor(h * 0.4));
+            const data = ctx.getImageData(sx, sy, sw, sh).data;
+            let rSum = 0, gSum = 0, bSum = 0, count = 0;
+            for (let i = 0; i < data.length; i += 16) {
+              const r = data[i], g = data[i + 1], b = data[i + 2];
+              const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+              if (lum > 18 && lum < 245) {
+                rSum += r; gSum += g; bSum += b; count++;
+              }
+            }
+            let rAvg = count ? rSum / count : 128;
+            let gAvg = count ? gSum / count : 128;
+            let bAvg = count ? bSum / count : 128;
+
+            // Match closest swatch
+            let best = COLOR_SWATCHES[0], minDist = Infinity;
+            for (const swObj of COLOR_SWATCHES) {
+              const hex = swObj.hex.slice(1);
+              const sr = parseInt(hex.slice(0, 2), 16);
+              const sg = parseInt(hex.slice(2, 4), 16);
+              const sb = parseInt(hex.slice(4, 6), 16);
+              const dist = Math.hypot(rAvg - sr, gAvg - sg, bAvg - sb);
+              if (dist < minDist) { minDist = dist; best = swObj; }
+            }
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+            resolve({ dataUrl, color: best.name });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
-    async function removeItemCloud(id) {
-      if (user && db) {
-        try {
-          await deleteDoc(userDoc('items', id));
-        } catch (err) {
-          console.error('Error deleting item:', err);
-        }
-      } else {
-        saveLocalData();
+    // Visual Thumbnail HTML
+    function itemVisual(item, sizeClass = 'aspect-[4/5]') {
+      if (item.photo) {
+        return `<div class="${sizeClass} bg-stone-100 overflow-hidden"><img src="${item.photo}" alt="${item.name}" class="w-full h-full object-cover" /></div>`;
       }
+      const hex = colorHex(item.color);
+      const isLight = ['White', 'Beige', 'Mustard'].includes(item.color);
+      const icon = item.category === 'Pants' ? '👖' : item.category === 'Sweater' ? '🧶' : item.category === 'Jacket / Coat' ? '🧥' : '👕';
+      return `
+        <div class="${sizeClass} flex flex-col items-center justify-center relative" style="background-color: ${hex}22;">
+          <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl shadow-sm border ${isLight ? 'border-stone-300' : 'border-transparent'}" style="background-color: ${hex};">
+            <span class="drop-shadow-sm">${icon}</span>
+          </div>
+          <span class="mt-2 text-[11px] font-medium text-muted">${item.color}</span>
+        </div>
+      `;
     }
 
-    async function persistOutfit(outfit) {
-      if (user && db) {
-        try {
-          await setDoc(userDoc('outfits', outfit.id), outfit);
-        } catch (err) {
-          console.error('Error saving outfit:', err);
-        }
-      } else {
-        saveLocalData();
-      }
+    // Populate Selects
+    function populateSelects() {
+      const catOpts = ALL_CATS.map(c => `<option value="${c}">${c}</option>`).join('');
+      const styleOpts = STYLES.map(s => `<option value="${s}">${s}</option>`).join('');
+      const colorOpts = COLOR_SWATCHES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+      const binOpts = state.bins.map(b => `<option value="${b}">${b}</option>`).join('');
+
+      document.getElementById('filterCategory').innerHTML = `<option value="">All Categories</option>${catOpts}`;
+      document.getElementById('filterColor').innerHTML = `<option value="">All Colors</option>${colorOpts}`;
+      document.getElementById('filterStyle').innerHTML = `<option value="">All Styles</option>${styleOpts}`;
+      document.getElementById('filterBin').innerHTML = `<option value="">All Storage Bins</option>${binOpts}`;
+
+      document.getElementById('filterCategory').value = state.filters.category;
+      document.getElementById('filterColor').value = state.filters.color;
+      document.getElementById('filterStyle').value = state.filters.style;
+      document.getElementById('filterBin').value = state.filters.bin;
+
+      document.getElementById('itemCategoryInput').innerHTML = catOpts;
+      document.getElementById('itemStyleInput').innerHTML = styleOpts;
+      document.getElementById('itemBinInput').innerHTML = binOpts;
+      document.getElementById('batchBinSelect').innerHTML = binOpts;
     }
 
-    async function removeOutfitCloud(id) {
-      if (user && db) {
-        try {
-          await deleteDoc(userDoc('outfits', id));
-        } catch (err) {
-          console.error('Error deleting outfit:', err);
-        }
-      } else {
-        saveLocalData();
-      }
+    function renderColorSwatches() {
+      const wrap = document.getElementById('colorSwatchesWrap');
+      wrap.innerHTML = COLOR_SWATCHES.map(c => {
+        const active = c.name === state.selectedColor;
+        return `<button type="button" data-color="${c.name}" title="${c.name}" class="swatch-btn w-7 h-7 rounded-full border-2 transition ${active ? 'border-ink scale-110 ring-2 ring-ink/20' : 'border-stone-300'}" style="background-color:${c.hex};"></button>`;
+      }).join('');
+      document.getElementById('selectedColorLabel').textContent = state.selectedColor;
+      wrap.querySelectorAll('.swatch-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.selectedColor = btn.dataset.color;
+          renderColorSwatches();
+        };
+      });
     }
 
-    async function persistBins(bins) {
-      if (user && db) {
-        try {
-          await setDoc(userDoc('meta', 'bins'), { list: bins });
-        } catch (err) {
-          console.error('Error saving bins:', err);
+    // Filtered items
+    function getFilteredItems() {
+      const q = state.filters.search.trim().toLowerCase();
+      return state.items.filter(item => {
+        if (state.filters.cleanOnly && item.inLaundry) return false;
+        if (state.filters.category && item.category !== state.filters.category) return false;
+        if (state.filters.color && item.color !== state.filters.color) return false;
+        if (state.filters.style && item.style !== state.filters.style) return false;
+        if (state.filters.bin && item.bin !== state.filters.bin) return false;
+        if (q) {
+          const hay = `${item.name} ${item.category} ${item.color} ${item.style} ${item.bin} ${item.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
         }
-      } else {
-        saveLocalData();
-      }
+        return true;
+      });
     }
 
-    async function initFirebase() {
-      if (typeof __firebase_config === 'undefined') {
-        // Standalone mobile/local mode: load directly from device storage
-        loadLocalData();
-        setSyncStatus('offline');
-        renderAll();
+    // Render Wardrobe
+    function renderWardrobe() {
+      const hasSamples = state.items.some(i => i.isSample);
+      document.getElementById('sampleBanner').classList.toggle('hidden', !hasSamples);
+
+      const list = getFilteredItems();
+      const grid = document.getElementById('wardrobeGrid');
+      const empty = document.getElementById('wardrobeEmpty');
+
+      document.getElementById('filterSummary').textContent = `Showing ${list.length} of ${state.items.length} items`;
+      const hasFilter = state.filters.search || state.filters.category || state.filters.color || state.filters.style || state.filters.bin || state.filters.cleanOnly;
+      document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasFilter);
+
+      if (!list.length) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
         return;
       }
+      empty.classList.add('hidden');
 
-      try {
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
+      grid.innerHTML = list.map(item => `
+        <article class="bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+          <div class="relative cursor-pointer edit-trigger" data-id="${item.id}">
+            ${itemVisual(item)}
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/95 text-ink border border-stone-200 shadow-sm truncate max-w-[85%]">
+              📍 ${item.bin}
+            </span>
+            ${item.inLaundry ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-terracotta-600 text-white shadow-sm">Wash</span>` : ''}
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+            <div class="cursor-pointer edit-trigger" data-id="${item.id}">
+              <h3 class="font-semibold text-xs sm:text-sm leading-snug line-clamp-1">${item.name}</h3>
+              <p class="text-[11px] text-muted mt-0.5">${item.category} · ${item.style}</p>
+            </div>
+            <button data-toggle-laundry="${item.id}" class="w-full py-1.5 rounded-xl text-[11px] font-semibold transition border ${item.inLaundry ? 'bg-terracotta-50 text-terracotta-600 border-terracotta-100' : 'bg-sage-50 text-sage-700 border-sage-100 hover:bg-sage-100'}">
+              ${item.inLaundry ? '🧺 In Laundry (Tap Clean)' : '✓ Clean (Tap Wash)'}
+            </button>
+          </div>
+        </article>
+      `).join('');
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        user = auth.currentUser;
-        if (!user) {
-          loadLocalData();
-          setSyncStatus('offline');
+      grid.querySelectorAll('.edit-trigger').forEach(el => {
+        el.onclick = () => openEditModal(el.dataset.id);
+      });
+      grid.querySelectorAll('[data-toggle-laundry]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const item = state.items.find(i => i.id === btn.dataset.toggleLaundry);
+          if (!item) return;
+          item.inLaundry = !item.inLaundry;
+          saveLocalData();
           renderAll();
-          return;
-        }
-<!-- ... existing code ... -->
-      } catch (err) {
-        console.error('Firebase init failed:', err);
-        loadLocalData();
-        setSyncStatus('offline');
-        renderAll();
+          showToast(item.inLaundry ? `Moved "${item.name}" to laundry` : `"${item.name}" is clean!`);
+        };
+      });
+    }
+
+    // Render Outfit Mixer
+    function getPool(cats) {
+      const clean = state.items.filter(i => cats.includes(i.category) && !i.inLaundry);
+      return clean.length ? clean : state.items.filter(i => cats.includes(i.category));
+    }
+
+    function renderMixerSlot(elId, item, emptyMsg) {
+      const el = document.getElementById(elId);
+      if (!item) {
+        el.innerHTML = `<div class="aspect-[4/5] rounded-2xl border border-dashed border-stone-300 flex items-center justify-center text-xs text-muted text-center p-4">${emptyMsg}</div>`;
+        return;
+      }
+      el.innerHTML = `
+        <div class="rounded-2xl overflow-hidden border border-stone-200 bg-cream">
+          ${itemVisual(item, 'aspect-[4/5]')}
+          <div class="p-3 bg-white">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-semibold text-sm truncate">${item.name}</p>
+              ${item.inLaundry ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-terracotta-100 text-terracotta-600 shrink-0">Wash</span>' : ''}
+            </div>
+            <p class="text-xs text-muted mt-0.5">📍 ${item.bin}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMixer() {
+      const tops = getPool(TOP_CATS);
+      const bottoms = getPool(BOTTOM_CATS);
+      const outers = getPool(OUTER_CATS);
+
+      const top = tops.length ? tops[((state.mixer.topIdx % tops.length) + tops.length) % tops.length] : null;
+      const bottom = bottoms.length ? bottoms[((state.mixer.bottomIdx % bottoms.length) + bottoms.length) % bottoms.length] : null;
+      let outer = null;
+      if (outers.length && state.mixer.outerIdx >= 0) {
+        outer = outers[state.mixer.outerIdx % outers.length];
+      }
+
+      renderMixerSlot('mixerTopCard', top, 'Add a shirt, TShirt, or sweater');
+      renderMixerSlot('mixerBottomCard', bottom, 'Add a pair of pants');
+      renderMixerSlot('mixerOuterCard', outer, 'None selected');
+
+      const locs = [top, bottom, outer].filter(Boolean);
+      const locWrap = document.getElementById('mixerLocations');
+      if (!locs.length) {
+        locWrap.innerHTML = `<span class="text-muted text-xs">Add items to see where to grab them.</span>`;
+      } else {
+        locWrap.innerHTML = locs.map(i => `
+          <span class="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs font-medium">
+            <strong>${i.name}</strong> → ${i.bin}
+          </span>
+        `).join('');
       }
     }
-<!-- ... existing code ... -->
-    const clearSamplesAction = () => {
+
+    // Render Saved Outfits
+    function renderSavedOutfits() {
+      const grid = document.getElementById('savedOutfitsGrid');
+      const empty = document.getElementById('savedEmpty');
+      if (!state.outfits.length) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = state.outfits.map(o => {
+        const items = o.itemIds.map(id => state.items.find(i => i.id === id)).filter(Boolean);
+        const hasWash = items.some(i => i.inLaundry);
+        return `
+          <div class="bg-white rounded-3xl border border-stone-200 p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-semibold text-sm">${o.name}</h3>
+                <span class="text-[11px] font-medium ${hasWash ? 'text-terracotta-600' : 'text-sage-600'}">
+                  ${hasWash ? '🧺 Contains item in laundry' : '✓ Ready to wear'}
+                </span>
+              </div>
+              <button data-delete-outfit="${o.id}" class="text-xs text-muted hover:text-terracotta-600 font-medium px-2 py-1">Delete</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              ${items.map(i => `
+                <div class="rounded-xl overflow-hidden border border-stone-200">
+                  ${itemVisual(i, 'aspect-square')}
+                  <div class="p-1.5 text-[10px] font-medium truncate text-center bg-cream">${i.bin}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-delete-outfit]').forEach(btn => {
+        btn.onclick = () => {
+          state.outfits = state.outfits.filter(o => o.id !== btn.dataset.deleteOutfit);
+          saveLocalData();
+          renderAll();
+          showToast('Saved look removed');
+        };
+      });
+    }
+
+    // Render Storage Bins
+    function renderBins() {
+      const grid = document.getElementById('binsGrid');
+      grid.innerHTML = state.bins.map(bin => {
+        const binItems = state.items.filter(i => i.bin === bin);
+        const cleanCount = binItems.filter(i => !i.inLaundry).length;
+        const washCount = binItems.length - cleanCount;
+        return `
+          <div class="bg-white rounded-2xl border border-stone-200 p-4 shadow-sm hover:border-ink/40 transition flex flex-col justify-between gap-3">
+            <div class="cursor-pointer jump-bin" data-bin="${bin}">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="font-semibold text-base">📍 ${bin}</h3>
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-linen text-ink">${binItems.length}</span>
+              </div>
+              <div class="flex gap-3 mt-2 text-xs text-muted">
+                <span class="text-sage-700 font-medium">${cleanCount} clean</span>
+                <span class="${washCount ? 'text-terracotta-600 font-medium' : ''}">${washCount} laundry</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-stone-100">
+              <button class="jump-bin text-xs font-semibold text-ink hover:underline" data-bin="${bin}">View items →</button>
+              ${state.bins.length > 1 ? `<button class="delete-bin text-xs text-muted hover:text-terracotta-600" data-bin="${bin}">Remove</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.jump-bin').forEach(el => {
+        el.onclick = () => {
+          state.filters.bin = el.dataset.bin;
+          switchTab('wardrobe');
+          renderAll();
+        };
+      });
+      grid.querySelectorAll('.delete-bin').forEach(btn => {
+        btn.onclick = () => {
+          const target = btn.dataset.bin;
+          const fallback = state.bins.find(b => b !== target);
+          showConfirm('Remove Storage Bin?', `Items inside "${target}" will move to "${fallback}".`, () => {
+            state.items.forEach(i => { if (i.bin === target) i.bin = fallback; });
+            state.bins = state.bins.filter(b => b !== target);
+            if (state.filters.bin === target) state.filters.bin = '';
+            saveLocalData();
+            renderAll();
+            showToast(`Removed "${target}"`);
+          });
+        };
+      });
+    }
+
+    function renderAll() {
+      populateSelects();
+      document.getElementById('tabCountWardrobe').textContent = state.items.length;
+      document.getElementById('tabCountSaved').textContent = state.outfits.length;
+      renderWardrobe();
+      renderMixer();
+      renderSavedOutfits();
+      renderBins();
+    }
+
+    // Tabs
+    function switchTab(name) {
+      state.tab = name;
+      ['wardrobe', 'mixer', 'saved', 'bins'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== name);
+      });
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === name;
+        btn.classList.toggle('border-ink', active);
+        btn.classList.toggle('text-ink', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-muted', !active);
+      });
+    }
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.onclick = () => switchTab(btn.dataset.tab);
+    });
+
+    // Filters Events
+    document.getElementById('searchInput').oninput = (e) => { state.filters.search = e.target.value; renderWardrobe(); };
+    document.getElementById('cleanOnlyToggle').onchange = (e) => { state.filters.cleanOnly = e.target.checked; renderWardrobe(); };
+    document.getElementById('filterCategory').onchange = (e) => { state.filters.category = e.target.value; renderWardrobe(); };
+    document.getElementById('filterColor').onchange = (e) => { state.filters.color = e.target.value; renderWardrobe(); };
+    document.getElementById('filterStyle').onchange = (e) => { state.filters.style = e.target.value; renderWardrobe(); };
+    document.getElementById('filterBin').onchange = (e) => { state.filters.bin = e.target.value; renderWardrobe(); };
+    document.getElementById('resetFiltersBtn').onclick = () => {
+      state.filters = { search: '', category: '', color: '', style: '', bin: '', cleanOnly: false };
+      document.getElementById('searchInput').value = '';
+      document.getElementById('cleanOnlyToggle').checked = false;
+      renderAll();
+    };
+
+    // Clear Samples
+    document.getElementById('clearSamplesBtn').onclick = () => {
       const samples = state.items.filter(i => i.isSample);
-      if (!samples.length) { showToast('No sample items to clear'); return; }
-      showConfirm('Clear Sample Items?', `Remove all ${samples.length} starter sample items from your wardrobe?`, () => {
+      if (!samples.length) return;
+      showConfirm('Clear Sample Items?', `Remove all ${samples.length} starter sample items?`, () => {
         state.items = state.items.filter(i => !i.isSample);
-        samples.forEach(s => removeItemCloud(s.id));
+        saveLocalData();
         renderAll();
         showToast('Sample items cleared');
       });
     };
-<!-- ... existing code ... -->
-      const existingIdx = state.items.findIndex(i => i.id === id);
-      if (existingIdx >= 0) {
-        state.items[existingIdx] = newItem;
+
+    // Mixer Events
+    document.querySelectorAll('.mixer-step').forEach(btn => {
+      btn.onclick = () => {
+        const slot = btn.dataset.slot;
+        const dir = parseInt(btn.dataset.dir, 10);
+        if (slot === 'top') state.mixer.topIdx += dir;
+        if (slot === 'bottom') state.mixer.bottomIdx += dir;
+        if (slot === 'outer') {
+          const outers = getPool(OUTER_CATS);
+          if (!outers.length) return;
+          if (state.mixer.outerIdx < 0) state.mixer.outerIdx = 0;
+          else if (state.mixer.outerIdx + dir < 0 || state.mixer.outerIdx + dir >= outers.length) state.mixer.outerIdx = -1;
+          else state.mixer.outerIdx += dir;
+        }
+        renderMixer();
+      };
+    });
+
+    document.getElementById('shuffleOutfitBtn').onclick = () => {
+      const tops = getPool(TOP_CATS);
+      const bottoms = getPool(BOTTOM_CATS);
+      if (tops.length) state.mixer.topIdx = Math.floor(Math.random() * tops.length);
+      if (bottoms.length) state.mixer.bottomIdx = Math.floor(Math.random() * bottoms.length);
+      renderMixer();
+    };
+
+    document.getElementById('saveOutfitBtn').onclick = () => {
+      const tops = getPool(TOP_CATS);
+      const bottoms = getPool(BOTTOM_CATS);
+      const outers = getPool(OUTER_CATS);
+      const top = tops.length ? tops[((state.mixer.topIdx % tops.length) + tops.length) % tops.length] : null;
+      const bottom = bottoms.length ? bottoms[((state.mixer.bottomIdx % bottoms.length) + bottoms.length) % bottoms.length] : null;
+      const outer = (outers.length && state.mixer.outerIdx >= 0) ? outers[state.mixer.outerIdx % outers.length] : null;
+      const picked = [top, bottom, outer].filter(Boolean);
+      if (!picked.length) { showToast('Add items first to save a look'); return; }
+      state.outfits.unshift({
+        id: uid(),
+        name: `Look #${state.outfits.length + 1}`,
+        itemIds: picked.map(i => i.id)
+      });
+      saveLocalData();
+      renderAll();
+      showToast('Look saved!');
+    };
+
+    // Add / Edit Item Modal
+    function openAddModal() {
+      document.getElementById('itemModalTitle').textContent = 'Add Item';
+      document.getElementById('editItemId').value = '';
+      document.getElementById('itemPhotoData').value = '';
+      document.getElementById('photoPreviewWrap').classList.add('hidden');
+      document.getElementById('quickBubblesWrap').classList.add('hidden');
+      document.getElementById('autoColorBadge').classList.add('hidden');
+      document.getElementById('itemNameInput').value = '';
+      document.getElementById('itemCategoryInput').value = 'Shirt';
+      document.getElementById('itemStyleInput').value = 'Casual';
+      document.getElementById('itemBinInput').value = state.bins[0];
+      document.getElementById('itemLaundryInput').checked = false;
+      document.getElementById('itemNotesInput').value = '';
+      document.getElementById('deleteItemBtn').classList.add('hidden');
+      state.selectedColor = 'Navy';
+      renderColorSwatches();
+      document.getElementById('itemModal').classList.remove('hidden');
+    }
+
+    function openEditModal(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('itemModalTitle').textContent = 'Edit Item';
+      document.getElementById('editItemId').value = item.id;
+      document.getElementById('itemPhotoData').value = item.photo || '';
+      document.getElementById('itemNameInput').value = item.name;
+      document.getElementById('itemCategoryInput').value = item.category;
+      document.getElementById('itemStyleInput').value = item.style;
+      document.getElementById('itemBinInput').value = item.bin;
+      document.getElementById('itemLaundryInput').checked = !!item.inLaundry;
+      document.getElementById('itemNotesInput').value = item.notes || '';
+      document.getElementById('deleteItemBtn').classList.remove('hidden');
+      document.getElementById('quickBubblesWrap').classList.add('hidden');
+      document.getElementById('autoColorBadge').classList.add('hidden');
+      if (item.photo) {
+        document.getElementById('photoPreviewImg').src = item.photo;
+        document.getElementById('photoPreviewWrap').classList.remove('hidden');
       } else {
-        state.items.unshift(newItem);
+        document.getElementById('photoPreviewWrap').classList.add('hidden');
       }
-      persistItem(newItem);
-<!-- ... existing code ... -->
+      state.selectedColor = item.color;
+      renderColorSwatches();
+      document.getElementById('itemModal').classList.remove('hidden');
+    }
+
+    function closeItemModal() {
+      document.getElementById('itemModal').classList.add('hidden');
+    }
+
+    document.getElementById('openAddModalBtn').onclick = openAddModal;
+    document.getElementById('emptyAddBtn').onclick = openAddModal;
+    document.getElementById('closeItemModalBtn').onclick = closeItemModal;
+    document.getElementById('cancelItemModalBtn').onclick = closeItemModal;
+
+    async function handleModalPhoto(file) {
+      if (!file) return;
+      try {
+        const { dataUrl, color } = await processImageFile(file);
+        document.getElementById('itemPhotoData').value = dataUrl;
+        document.getElementById('photoPreviewImg').src = dataUrl;
+        document.getElementById('photoPreviewWrap').classList.remove('hidden');
+        document.getElementById('quickBubblesWrap').classList.remove('hidden');
+        state.selectedColor = color;
+        renderColorSwatches();
+        document.getElementById('autoColorDot').style.backgroundColor = colorHex(color);
+        document.getElementById('autoColorText').textContent = `Auto: ${color}`;
+        document.getElementById('autoColorBadge').classList.remove('hidden');
+      } catch (err) {
+        showToast('Could not read photo');
+      }
+    }
+    document.getElementById('cameraPhotoInput').onchange = (e) => { handleModalPhoto(e.target.files[0]); e.target.value = ''; };
+    document.getElementById('uploadPhotoInput').onchange = (e) => { handleModalPhoto(e.target.files[0]); e.target.value = ''; };
+    document.getElementById('removePhotoBtn').onclick = () => {
+      document.getElementById('itemPhotoData').value = '';
+      document.getElementById('photoPreviewWrap').classList.add('hidden');
+      document.getElementById('quickBubblesWrap').classList.add('hidden');
+    };
+
+    document.querySelectorAll('.quick-bubble').forEach(btn => {
+      btn.onclick = () => {
+        const cat = btn.dataset.quick;
+        document.getElementById('itemCategoryInput').value = cat;
+        document.getElementById('itemNameInput').value = `${state.selectedColor} ${cat}`;
+        document.querySelectorAll('.quick-bubble').forEach(b => b.classList.remove('bg-ink', 'text-cream'));
+        btn.classList.add('bg-ink', 'text-cream');
+      };
+    });
+
+    document.getElementById('itemForm').onsubmit = (e) => {
+      e.preventDefault();
+      const existingId = document.getElementById('editItemId').value;
+      const id = existingId || uid();
+      const newItem = {
+        id,
+        name: document.getElementById('itemNameInput').value.trim(),
+        category: document.getElementById('itemCategoryInput').value,
+        style: document.getElementById('itemStyleInput').value,
+        color: state.selectedColor,
+        bin: document.getElementById('itemBinInput').value,
+        inLaundry: document.getElementById('itemLaundryInput').checked,
+        notes: document.getElementById('itemNotesInput').value.trim(),
+        photo: document.getElementById('itemPhotoData').value || '',
+        isSample: false
+      };
+      const idx = state.items.findIndex(i => i.id === id);
+      if (idx >= 0) state.items[idx] = newItem;
+      else state.items.unshift(newItem);
+      saveLocalData();
+      closeItemModal();
+      renderAll();
+      showToast(idx >= 0 ? 'Item updated' : 'Item added!');
+    };
+
     document.getElementById('deleteItemBtn').onclick = () => {
       const id = document.getElementById('editItemId').value;
       if (!id) return;
-      showConfirm('Delete Item?', 'This will permanently remove the item from your wardrobe.', () => {
+      showConfirm('Delete Item?', 'Remove this item permanently from your wardrobe?', () => {
         state.items = state.items.filter(i => i.id !== id);
-        removeItemCloud(id);
+        saveLocalData();
         closeItemModal();
         renderAll();
         showToast('Item deleted');
       });
     };
-<!-- ... existing code ... -->
+
+    // Batch Snap Mode
+    document.getElementById('openBatchBtn').onclick = () => {
+      state.batch = { photo: '', color: 'Navy', category: '', count: 0 };
+      document.getElementById('batchCount').textContent = '0';
+      document.getElementById('batchPreviewWrap').classList.add('hidden');
+      document.getElementById('batchBubblesWrap').classList.add('hidden');
+      document.getElementById('batchModal').classList.remove('hidden');
+    };
+    document.getElementById('closeBatchModalBtn').onclick = () => {
+      document.getElementById('batchModal').classList.add('hidden');
+    };
+
+    async function handleBatchPhoto(file) {
+      if (!file) return;
+      try {
+        const { dataUrl, color } = await processImageFile(file);
+        state.batch.photo = dataUrl;
+        state.batch.color = color;
+        state.batch.category = '';
+        document.getElementById('batchPreviewImg').src = dataUrl;
+        document.getElementById('batchColorDot').style.backgroundColor = colorHex(color);
+        document.getElementById('batchColorText').textContent = `Auto: ${color}`;
+        document.getElementById('batchPreviewWrap').classList.remove('hidden');
+        document.getElementById('batchBubblesWrap').classList.remove('hidden');
+        document.getElementById('batchManualSaveBtn').classList.add('hidden');
+        document.querySelectorAll('.batch-bubble').forEach(b => b.classList.remove('bg-ink', 'text-cream'));
+      } catch (err) {
+        showToast('Could not read photo');
+      }
+    }
+    document.getElementById('batchCameraInput').onchange = (e) => { handleBatchPhoto(e.target.files[0]); e.target.value = ''; };
+    document.getElementById('batchUploadInput').onchange = (e) => { handleBatchPhoto(e.target.files[0]); e.target.value = ''; };
+
+    function commitBatchItem(cat) {
+      const bin = document.getElementById('batchBinSelect').value;
+      const newItem = {
+        id: uid(),
+        name: `${state.batch.color} ${cat}`,
+        category: cat,
+        color: state.batch.color,
+        style: 'Casual',
+        bin,
+        inLaundry: false,
+        notes: '',
+        photo: state.batch.photo,
+        isSample: false
+      };
+      state.items.unshift(newItem);
+      state.batch.count++;
+      saveLocalData();
+      renderAll();
+      document.getElementById('batchCount').textContent = state.batch.count;
+      document.getElementById('batchPreviewWrap').classList.add('hidden');
+      document.getElementById('batchBubblesWrap').classList.add('hidden');
+      state.batch.photo = '';
+      showToast(`Saved "${newItem.name}" to ${bin}`);
+    }
+
+    document.querySelectorAll('.batch-bubble').forEach(btn => {
+      btn.onclick = () => {
+        const cat = btn.dataset.batchQuick;
+        const autoSave = document.getElementById('batchAutoSaveToggle').checked;
+        if (autoSave) {
+          commitBatchItem(cat);
+        } else {
+          state.batch.category = cat;
+          document.querySelectorAll('.batch-bubble').forEach(b => b.classList.remove('bg-ink', 'text-cream'));
+          btn.classList.add('bg-ink', 'text-cream');
+          document.getElementById('batchManualSaveBtn').classList.remove('hidden');
+        }
+      };
+    });
+    document.getElementById('batchManualSaveBtn').onclick = () => {
+      if (state.batch.category) commitBatchItem(state.batch.category);
+    };
+
+    // Storage Bins Form
+    document.getElementById('addBinForm').onsubmit = (e) => {
+      e.preventDefault();
+      const val = document.getElementById('newBinInput').value.trim();
+      if (!val) return;
+      if (state.bins.includes(val)) { showToast('That bin already exists'); return; }
+      state.bins.push(val);
+      document.getElementById('newBinInput').value = '';
+      saveLocalData();
+      renderAll();
+      showToast(`Added bin "${val}"`);
+    };
+
+    // JSON Export / Import
+    document.getElementById('exportJsonBtn').onclick = () => {
+      const blob = new Blob([JSON.stringify({ items: state.items, outfits: state.outfits, bins: state.bins }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `atelier-wardrobe-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup exported');
+    };
+
+    document.getElementById('importJsonInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (Array.isArray(parsed.items)) state.items = parsed.items;
+          if (Array.isArray(parsed.outfits)) state.outfits = parsed.outfits;
+          if (Array.isArray(parsed.bins) && parsed.bins.length) state.bins = parsed.bins;
+          saveLocalData();
+          renderAll();
+          showToast('Backup restored!');
+        } catch (err) {
+          showToast('Invalid JSON backup file');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    // Init
+    loadLocalData();
+    renderAll();
+  </script>
+</body>
+</html>
