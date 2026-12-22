@@ -1,0 +1,180 @@
+<!-- ... existing code ... -->
+    function setSyncStatus(status) {
+      const el = document.getElementById('syncIndicator');
+      if (status === 'connected') {
+        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> Synced`;
+      } else if (status === 'offline') {
+        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span> Saved on Device`;
+      } else {
+        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> Connecting`;
+      }
+    }
+
+    // Local Storage Persistence (for mobile / standalone use)
+    const LOCAL_KEYS = {
+      items: 'atelier_wardrobe_items_v1',
+      outfits: 'atelier_wardrobe_outfits_v1',
+      bins: 'atelier_wardrobe_bins_v1'
+    };
+
+    function saveLocalData() {
+      try {
+        localStorage.setItem(LOCAL_KEYS.items, JSON.stringify(state.items));
+        localStorage.setItem(LOCAL_KEYS.outfits, JSON.stringify(state.outfits));
+        localStorage.setItem(LOCAL_KEYS.bins, JSON.stringify(state.bins));
+      } catch (err) {
+        console.error('Local storage save error:', err);
+        showToast('Device storage is full — try exporting a JSON backup');
+      }
+    }
+
+    function loadLocalData() {
+      try {
+        const savedItems = localStorage.getItem(LOCAL_KEYS.items);
+        const savedOutfits = localStorage.getItem(LOCAL_KEYS.outfits);
+        const savedBins = localStorage.getItem(LOCAL_KEYS.bins);
+
+        state.items = savedItems ? JSON.parse(savedItems) : [...SAMPLE_ITEMS];
+        state.outfits = savedOutfits ? JSON.parse(savedOutfits) : [];
+        if (savedBins) {
+          const parsedBins = JSON.parse(savedBins);
+          if (Array.isArray(parsedBins) && parsedBins.length) state.bins = parsedBins;
+        }
+      } catch (err) {
+        console.error('Local storage load error:', err);
+        state.items = [...SAMPLE_ITEMS];
+      }
+    }
+
+    // Firestore Helpers
+    const userCol = (name) => collection(db, 'artifacts', appId, 'users', user.uid, name);
+    const userDoc = (name, id) => doc(db, 'artifacts', appId, 'users', user.uid, name, id);
+
+    async function persistItem(item) {
+      if (user && db) {
+        try {
+          await setDoc(userDoc('items', item.id), item);
+        } catch (err) {
+          console.error('Error saving item:', err);
+        }
+      } else {
+        saveLocalData();
+      }
+    }
+
+    async function removeItemCloud(id) {
+      if (user && db) {
+        try {
+          await deleteDoc(userDoc('items', id));
+        } catch (err) {
+          console.error('Error deleting item:', err);
+        }
+      } else {
+        saveLocalData();
+      }
+    }
+
+    async function persistOutfit(outfit) {
+      if (user && db) {
+        try {
+          await setDoc(userDoc('outfits', outfit.id), outfit);
+        } catch (err) {
+          console.error('Error saving outfit:', err);
+        }
+      } else {
+        saveLocalData();
+      }
+    }
+
+    async function removeOutfitCloud(id) {
+      if (user && db) {
+        try {
+          await deleteDoc(userDoc('outfits', id));
+        } catch (err) {
+          console.error('Error deleting outfit:', err);
+        }
+      } else {
+        saveLocalData();
+      }
+    }
+
+    async function persistBins(bins) {
+      if (user && db) {
+        try {
+          await setDoc(userDoc('meta', 'bins'), { list: bins });
+        } catch (err) {
+          console.error('Error saving bins:', err);
+        }
+      } else {
+        saveLocalData();
+      }
+    }
+
+    async function initFirebase() {
+      if (typeof __firebase_config === 'undefined') {
+        // Standalone mobile/local mode: load directly from device storage
+        loadLocalData();
+        setSyncStatus('offline');
+        renderAll();
+        return;
+      }
+
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        user = auth.currentUser;
+        if (!user) {
+          loadLocalData();
+          setSyncStatus('offline');
+          renderAll();
+          return;
+        }
+<!-- ... existing code ... -->
+      } catch (err) {
+        console.error('Firebase init failed:', err);
+        loadLocalData();
+        setSyncStatus('offline');
+        renderAll();
+      }
+    }
+<!-- ... existing code ... -->
+    const clearSamplesAction = () => {
+      const samples = state.items.filter(i => i.isSample);
+      if (!samples.length) { showToast('No sample items to clear'); return; }
+      showConfirm('Clear Sample Items?', `Remove all ${samples.length} starter sample items from your wardrobe?`, () => {
+        state.items = state.items.filter(i => !i.isSample);
+        samples.forEach(s => removeItemCloud(s.id));
+        renderAll();
+        showToast('Sample items cleared');
+      });
+    };
+<!-- ... existing code ... -->
+      const existingIdx = state.items.findIndex(i => i.id === id);
+      if (existingIdx >= 0) {
+        state.items[existingIdx] = newItem;
+      } else {
+        state.items.unshift(newItem);
+      }
+      persistItem(newItem);
+<!-- ... existing code ... -->
+    document.getElementById('deleteItemBtn').onclick = () => {
+      const id = document.getElementById('editItemId').value;
+      if (!id) return;
+      showConfirm('Delete Item?', 'This will permanently remove the item from your wardrobe.', () => {
+        state.items = state.items.filter(i => i.id !== id);
+        removeItemCloud(id);
+        closeItemModal();
+        renderAll();
+        showToast('Item deleted');
+      });
+    };
+<!-- ... existing code ... -->
